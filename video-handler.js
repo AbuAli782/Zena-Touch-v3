@@ -6,6 +6,8 @@
 class VideoHandler {
     constructor() {
         this.videos = [];
+        this.videoCache = new Map();
+        this.loadingVideos = new Set();
         this.init();
     }
 
@@ -26,8 +28,49 @@ class VideoHandler {
             this.configureVideo(video, index);
         });
 
+        // Preload videos for smooth playback
+        this.preloadVisibleVideos();
+        
         // Also handle videos that might be added dynamically
         this.observeDOMChanges();
+    }
+
+    preloadVisibleVideos() {
+        const videos = document.querySelectorAll('video');
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                const video = entry.target;
+                if (entry.isIntersecting && !this.loadingVideos.has(video)) {
+                    this.preloadVideo(video);
+                }
+            });
+        }, { rootMargin: '50px' });
+
+        videos.forEach(video => observer.observe(video));
+    }
+
+    preloadVideo(video) {
+        if (this.loadingVideos.has(video) || this.videoCache.has(video)) {
+            return;
+        }
+
+        this.loadingVideos.add(video);
+        const source = video.querySelector('source');
+        
+        if (source) {
+            const src = source.src;
+            
+            // Preload video
+            fetch(src, { method: 'HEAD' })
+                .then(response => {
+                    if (response.ok) {
+                        this.videoCache.set(video, src);
+                        video.load();
+                    }
+                })
+                .catch(err => console.warn(`Preload failed for ${src}:`, err))
+                .finally(() => this.loadingVideos.delete(video));
+        }
     }
 
     configureVideo(video, index) {
